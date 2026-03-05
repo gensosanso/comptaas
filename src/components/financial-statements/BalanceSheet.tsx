@@ -1,209 +1,26 @@
-import React from "react";
+import React, { useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { FileText, Download } from "lucide-react";
 import jsPDF from "jspdf";
 import * as XLSX from "xlsx";
+import { useJournals } from '@/lib/journals/context';
+import { useAccounts } from '@/lib/accounts/context';
+import { calculateBalanceSheet, ReportItem } from '@/lib/accounting/reportCalculations';
 
 interface BalanceSheetProps {
   period: string;
 }
 
-interface BalanceSheetItem {
-  code: string;
-  label: string;
-  currentYear: number;
-  previousYear: number;
-  note?: string;
-}
-
 const BalanceSheet = ({ period = "2023" }: BalanceSheetProps) => {
-  // Mock data for SYSCOHADA Balance Sheet
-  const assets: BalanceSheetItem[] = [
-    // ACTIF IMMOBILISE
-    {
-      code: "20",
-      label: "Charges immobilisées",
-      currentYear: 0,
-      previousYear: 0,
-    },
-    {
-      code: "21",
-      label: "Immobilisations incorporelles",
-      currentYear: 150000,
-      previousYear: 120000,
-    },
-    {
-      code: "22",
-      label: "Terrains",
-      currentYear: 500000,
-      previousYear: 500000,
-    },
-    {
-      code: "23",
-      label: "Bâtiments, installations techniques",
-      currentYear: 2500000,
-      previousYear: 2600000,
-    },
-    {
-      code: "24",
-      label: "Matériel",
-      currentYear: 800000,
-      previousYear: 900000,
-    },
-    {
-      code: "26",
-      label: "Titres de participation",
-      currentYear: 200000,
-      previousYear: 150000,
-    },
-    {
-      code: "27",
-      label: "Autres immobilisations financières",
-      currentYear: 100000,
-      previousYear: 80000,
-    },
+  const { entries } = useJournals();
+  const { accounts } = useAccounts();
 
-    // ACTIF CIRCULANT
-    {
-      code: "31",
-      label: "Matières premières",
-      currentYear: 300000,
-      previousYear: 250000,
-    },
-    {
-      code: "37",
-      label: "Marchandises",
-      currentYear: 450000,
-      previousYear: 400000,
-    },
-    { code: "41", label: "Clients", currentYear: 600000, previousYear: 550000 },
-    {
-      code: "42",
-      label: "Fournisseurs débiteurs",
-      currentYear: 50000,
-      previousYear: 40000,
-    },
-    {
-      code: "43",
-      label: "Personnel débiteur",
-      currentYear: 25000,
-      previousYear: 20000,
-    },
-    {
-      code: "44",
-      label: "État et collectivités publiques",
-      currentYear: 75000,
-      previousYear: 60000,
-    },
-    {
-      code: "46",
-      label: "Débiteurs divers",
-      currentYear: 80000,
-      previousYear: 70000,
-    },
-    {
-      code: "50",
-      label: "Titres de placement",
-      currentYear: 100000,
-      previousYear: 120000,
-    },
-    { code: "52", label: "Banques", currentYear: 350000, previousYear: 300000 },
-    {
-      code: "53",
-      label: "Établissements financiers",
-      currentYear: 50000,
-      previousYear: 40000,
-    },
-    { code: "57", label: "Caisse", currentYear: 25000, previousYear: 30000 },
-  ];
-
-  const liabilities: BalanceSheetItem[] = [
-    // CAPITAUX PROPRES
-    {
-      code: "10",
-      label: "Capital",
-      currentYear: 1000000,
-      previousYear: 1000000,
-    },
-    {
-      code: "11",
-      label: "Réserves",
-      currentYear: 800000,
-      previousYear: 600000,
-    },
-    {
-      code: "12",
-      label: "Report à nouveau",
-      currentYear: 150000,
-      previousYear: 100000,
-    },
-    {
-      code: "13",
-      label: "Résultat net",
-      currentYear: 250000,
-      previousYear: 200000,
-    },
-
-    // DETTES FINANCIERES
-    {
-      code: "16",
-      label: "Emprunts et dettes financières",
-      currentYear: 1200000,
-      previousYear: 1400000,
-    },
-    {
-      code: "17",
-      label: "Dettes de crédit-bail",
-      currentYear: 100000,
-      previousYear: 120000,
-    },
-
-    // DETTES CIRCULANTES
-    {
-      code: "40",
-      label: "Fournisseurs",
-      currentYear: 400000,
-      previousYear: 350000,
-    },
-    {
-      code: "42",
-      label: "Personnel créditeur",
-      currentYear: 80000,
-      previousYear: 70000,
-    },
-    {
-      code: "43",
-      label: "Organismes sociaux",
-      currentYear: 60000,
-      previousYear: 55000,
-    },
-    {
-      code: "44",
-      label: "État et collectivités publiques",
-      currentYear: 120000,
-      previousYear: 100000,
-    },
-    {
-      code: "47",
-      label: "Créditeurs divers",
-      currentYear: 90000,
-      previousYear: 80000,
-    },
-    {
-      code: "48",
-      label: "Provisions pour risques",
-      currentYear: 150000,
-      previousYear: 130000,
-    },
-  ];
-
-  const totalAssets = assets.reduce((sum, item) => sum + item.currentYear, 0);
-  const totalLiabilities = liabilities.reduce(
-    (sum, item) => sum + item.currentYear,
-    0,
-  );
-
+  const { assets, liabilities, totalAssets, totalLiabilities } = useMemo(() => {
+    // Pass current period (year as string)
+    return calculateBalanceSheet(entries, accounts, period);
+  }, [entries, accounts, period]);
+  
   const exportToPDF = () => {
     const doc = new jsPDF();
     doc.setFontSize(16);
@@ -218,33 +35,75 @@ const BalanceSheet = ({ period = "2023" }: BalanceSheetProps) => {
     doc.text("ACTIF", 20, yPosition);
     yPosition += 10;
 
-    assets.forEach((item) => {
+    // Split assets into Immobilisé and Circulant for display based on typical OHADA structure
+    const actifImmobilise = assets.filter(item => item.code.startsWith('2'));
+    const actifCirculant = assets.filter(item => item.code.startsWith('3') || item.code.startsWith('4') || item.code.startsWith('5'));
+
+    actifImmobilise.forEach((item) => {
+      doc.setFontSize(10);
+      doc.text(`${item.code} - ${item.label}`, 20, yPosition);
+      doc.text(item.currentYear.toLocaleString(), 150, yPosition);
+      yPosition += 8;
+    });
+    yPosition += 5; // spacing
+    doc.text("ACTIF CIRCULANT", 20, yPosition);
+    yPosition += 10;
+    actifCirculant.forEach((item) => {
       doc.setFontSize(10);
       doc.text(`${item.code} - ${item.label}`, 20, yPosition);
       doc.text(item.currentYear.toLocaleString(), 150, yPosition);
       yPosition += 8;
     });
 
+    // Passif Section - Simplified for PDF export to avoid re-calculating position
+    doc.addPage();
+    yPosition = 20;
+    doc.setFontSize(14);
+    doc.text("PASSIF", 20, yPosition);
+    yPosition += 10;
+
+    // Split liabilities into Capitaux Propres and Dettes
+    const capitauxPropres = liabilities.filter(item => item.code.startsWith('1')); // Simplified for example, actual OHADA classification is more nuanced
+    const dettes = liabilities.filter(item => item.code.startsWith('4') || item.code.startsWith('5') || item.code.startsWith('16') || item.code.startsWith('17'));
+
+    capitauxPropres.forEach((item) => {
+      doc.setFontSize(10);
+      doc.text(`${item.code} - ${item.label}`, 20, yPosition);
+      doc.text(item.currentYear.toLocaleString(), 150, yPosition);
+      yPosition += 8;
+    });
+    yPosition += 5; // spacing
+    doc.text("DETTES", 20, yPosition);
+    yPosition += 10;
+    dettes.forEach((item) => {
+      doc.setFontSize(10);
+      doc.text(`${item.code} - ${item.label}`, 20, yPosition);
+      doc.text(item.currentYear.toLocaleString(), 150, yPosition);
+      yPosition += 8;
+    });
+
+
     doc.save(`bilan-${period}.pdf`);
   };
 
   const exportToExcel = () => {
+    // Reorganize data for Excel to reflect the display structure if needed, or keep simple
     const wsData = [
       ["BILAN SYSCOHADA - Exercice " + period],
       [],
-      ["ACTIF", "Exercice N", "Exercice N-1"],
+      ["ACTIF", "Exercice N"], // Simplified to current year
       ...assets.map((item) => [
         item.code + " - " + item.label,
         item.currentYear,
-        item.previousYear,
       ]),
+      ["TOTAL ACTIF", totalAssets],
       [],
-      ["PASSIF", "Exercice N", "Exercice N-1"],
+      ["PASSIF", "Exercice N"], // Simplified to current year
       ...liabilities.map((item) => [
         item.code + " - " + item.label,
         item.currentYear,
-        item.previousYear,
       ]),
+      ["TOTAL PASSIF", totalLiabilities],
     ];
 
     const ws = XLSX.utils.aoa_to_sheet(wsData);
@@ -282,8 +141,8 @@ const BalanceSheet = ({ period = "2023" }: BalanceSheetProps) => {
                   ACTIF IMMOBILISÉ
                 </h4>
                 <div className="space-y-1">
-                  {assets.slice(0, 7).map((item, index) => (
-                    <div key={index} className="flex justify-between text-sm">
+                  {assets.filter(item => item.code.startsWith('2')).map((item, index) => (
+                    <div key={item.code} className="flex justify-between text-sm">
                       <span className="text-gray-700">
                         {item.code} - {item.label}
                       </span>
@@ -300,8 +159,8 @@ const BalanceSheet = ({ period = "2023" }: BalanceSheetProps) => {
                   ACTIF CIRCULANT
                 </h4>
                 <div className="space-y-1">
-                  {assets.slice(7).map((item, index) => (
-                    <div key={index} className="flex justify-between text-sm">
+                  {assets.filter(item => !item.code.startsWith('2')).map((item, index) => (
+                    <div key={item.code} className="flex justify-between text-sm">
                       <span className="text-gray-700">
                         {item.code} - {item.label}
                       </span>
@@ -335,8 +194,8 @@ const BalanceSheet = ({ period = "2023" }: BalanceSheetProps) => {
                   CAPITAUX PROPRES
                 </h4>
                 <div className="space-y-1">
-                  {liabilities.slice(0, 4).map((item, index) => (
-                    <div key={index} className="flex justify-between text-sm">
+                  {liabilities.filter(item => item.code.startsWith('1') && !item.code.startsWith('16') && !item.code.startsWith('17')).map((item, index) => (
+                    <div key={item.code} className="flex justify-between text-sm">
                       <span className="text-gray-700">
                         {item.code} - {item.label}
                       </span>
@@ -353,8 +212,8 @@ const BalanceSheet = ({ period = "2023" }: BalanceSheetProps) => {
                   DETTES
                 </h4>
                 <div className="space-y-1">
-                  {liabilities.slice(4).map((item, index) => (
-                    <div key={index} className="flex justify-between text-sm">
+                  {liabilities.filter(item => item.code.startsWith('4') || item.code.startsWith('5') || item.code.startsWith('16') || item.code.startsWith('17')).map((item, index) => (
+                    <div key={item.code} className="flex justify-between text-sm">
                       <span className="text-gray-700">
                         {item.code} - {item.label}
                       </span>

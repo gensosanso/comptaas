@@ -1,59 +1,31 @@
-import React from "react";
+import React, { useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { FileText, Download } from "lucide-react";
 import jsPDF from "jspdf";
 import * as XLSX from "xlsx";
+import { useJournals } from '@/lib/journals/context';
+import { useAccounts } from '@/lib/accounts/context';
+import { calculateIncomeStatement, ReportItem } from '@/lib/accounting/reportCalculations';
 
 interface IncomeStatementProps {
   period: string;
 }
 
-interface IncomeItem {
-  code: string;
-  label: string;
-  amount: number;
-  note?: string;
-}
-
 const IncomeStatement = ({ period = "2023" }: IncomeStatementProps) => {
-  // Mock data for SYSCOHADA Income Statement
-  const revenues: IncomeItem[] = [
-    { code: "70", label: "Ventes de marchandises", amount: 5000000 },
-    { code: "72", label: "Production vendue de biens", amount: 3000000 },
-    { code: "73", label: "Production vendue de services", amount: 1500000 },
-    { code: "74", label: "Production stockée", amount: 200000 },
-    { code: "75", label: "Autres produits", amount: 300000 },
-  ];
+  const { entries } = useJournals();
+  const { accounts } = useAccounts();
 
-  const expenses: IncomeItem[] = [
-    { code: "60", label: "Achats de marchandises", amount: 3000000 },
-    { code: "61", label: "Achats de matières premières", amount: 1200000 },
-    { code: "62", label: "Autres achats", amount: 400000 },
-    { code: "63", label: "Variations de stocks", amount: -50000 },
-    { code: "64", label: "Charges de personnel", amount: 1800000 },
-    { code: "65", label: "Autres charges", amount: 600000 },
-    { code: "66", label: "Charges financières", amount: 150000 },
-    { code: "67", label: "Charges exceptionnelles", amount: 100000 },
-    { code: "69", label: "Dotations aux amortissements", amount: 300000 },
-  ];
+  const { products: revenues, charges: expenses, totalProducts: totalRevenues, totalCharges: totalExpenses, netResult } = useMemo(() => {
+    return calculateIncomeStatement(entries, accounts, period);
+  }, [entries, accounts, period]);
+  
+  // Calculate intermediate results (still using simplified logic from mock, ideally this would come from the calculation function)
+  const grossProfit = totalRevenues - (expenses.find(item => item.code.startsWith('60'))?.currentYear || 0); // Simplified: Sales - COGS
+  const operatingResult = totalRevenues - (expenses.reduce((sum, item) => sum + item.currentYear, 0)); // Simplified for demonstration
+  const financialResult = (revenues.find(item => item.code.startsWith('77'))?.currentYear || 0) - (expenses.find(item => item.code.startsWith('67'))?.currentYear || 0);
+  const exceptionalResult = (revenues.find(item => item.code.startsWith('79'))?.currentYear || 0) - (expenses.find(item => item.code.startsWith('69'))?.currentYear || 0);
 
-  const totalRevenues = revenues.reduce((sum, item) => sum + item.amount, 0);
-  const totalExpenses = expenses.reduce((sum, item) => sum + item.amount, 0);
-  const netResult = totalRevenues - totalExpenses;
-
-  // Calculate intermediate results
-  const grossProfit =
-    revenues.slice(0, 3).reduce((sum, item) => sum + item.amount, 0) -
-    expenses.slice(0, 3).reduce((sum, item) => sum + item.amount, 0);
-  const operatingResult =
-    totalRevenues -
-    expenses.slice(0, 6).reduce((sum, item) => sum + item.amount, 0);
-  const financialResult =
-    -expenses.find((item) => item.code === "66")?.amount || 0;
-  const exceptionalResult =
-    revenues.find((item) => item.code === "75")?.amount ||
-    0 - (expenses.find((item) => item.code === "67")?.amount || 0);
 
   const exportToPDF = () => {
     const doc = new jsPDF();
@@ -72,19 +44,7 @@ const IncomeStatement = ({ period = "2023" }: IncomeStatementProps) => {
     revenues.forEach((item) => {
       doc.setFontSize(10);
       doc.text(`${item.code} - ${item.label}`, 20, yPosition);
-      doc.text(item.amount.toLocaleString(), 150, yPosition);
-      yPosition += 8;
-    });
-
-    yPosition += 10;
-    doc.setFontSize(14);
-    doc.text("CHARGES", 20, yPosition);
-    yPosition += 10;
-
-    expenses.forEach((item) => {
-      doc.setFontSize(10);
-      doc.text(`${item.code} - ${item.label}`, 20, yPosition);
-      doc.text(item.amount.toLocaleString(), 150, yPosition);
+      doc.text(item.currentYear.toLocaleString(), 150, yPosition);
       yPosition += 8;
     });
 
@@ -96,11 +56,11 @@ const IncomeStatement = ({ period = "2023" }: IncomeStatementProps) => {
       ["COMPTE DE RÉSULTAT SYSCOHADA - Exercice " + period],
       [],
       ["PRODUITS", "Montant (FCFA)"],
-      ...revenues.map((item) => [item.code + " - " + item.label, item.amount]),
+      ...revenues.map((item) => [item.code + " - " + item.currentYear]),
       ["TOTAL PRODUITS", totalRevenues],
       [],
       ["CHARGES", "Montant (FCFA)"],
-      ...expenses.map((item) => [item.code + " - " + item.label, item.amount]),
+      ...expenses.map((item) => [item.code + " - " + item.currentYear]),
       ["TOTAL CHARGES", totalExpenses],
       [],
       ["RÉSULTAT NET", netResult],
@@ -136,13 +96,13 @@ const IncomeStatement = ({ period = "2023" }: IncomeStatementProps) => {
           </CardHeader>
           <CardContent>
             <div className="space-y-2">
-              {revenues.map((item, index) => (
-                <div key={index} className="flex justify-between text-sm">
+              {revenues.map((item) => (
+                <div key={item.code} className="flex justify-between text-sm">
                   <span className="text-gray-700">
                     {item.code} - {item.label}
                   </span>
                   <span className="font-medium">
-                    {item.amount.toLocaleString()} FCFA
+                    {item.currentYear.toLocaleString()} FCFA
                   </span>
                 </div>
               ))}
@@ -163,13 +123,13 @@ const IncomeStatement = ({ period = "2023" }: IncomeStatementProps) => {
           </CardHeader>
           <CardContent>
             <div className="space-y-2">
-              {expenses.map((item, index) => (
-                <div key={index} className="flex justify-between text-sm">
+              {expenses.map((item) => (
+                <div key={item.code} className="flex justify-between text-sm">
                   <span className="text-gray-700">
                     {item.code} - {item.label}
                   </span>
                   <span className="font-medium">
-                    {item.amount.toLocaleString()} FCFA
+                    {item.currentYear.toLocaleString()} FCFA
                   </span>
                 </div>
               ))}

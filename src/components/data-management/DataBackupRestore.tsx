@@ -63,7 +63,6 @@ import {
   UnlockIcon,
   PlayIcon,
   PauseIcon,
-  StopIcon,
   HistoryIcon,
   ArchiveIcon,
   FolderIcon,
@@ -821,7 +820,9 @@ const DataBackupRestore = ({
                               {getLocationIcon(backup.location)}
                               <span className="capitalize">{backup.location}</span>
                               {backup.encryption && (
-                                <LockIcon className="w-3 h-3 text-green-600" title="Chiffré" />
+                                <span title="Chiffré">
+                                  <LockIcon className="w-3 h-3 text-green-600" />
+                                </span>
                               )}
                             </div>
                           </TableCell>

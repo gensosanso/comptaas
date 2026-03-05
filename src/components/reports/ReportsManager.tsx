@@ -6,7 +6,6 @@ import {
   BarChart3, 
   Settings, 
   Users,
-  Sync,
   Download,
   Eye,
   Plus,

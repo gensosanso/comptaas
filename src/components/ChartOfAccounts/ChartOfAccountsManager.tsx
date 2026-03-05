@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Card,
   CardContent,
@@ -40,6 +40,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { useAccounts } from "@/lib/accounts/context";
 
 interface Account {
   id: string;
@@ -1345,7 +1346,14 @@ const defaultAccounts: Account[] = [
 ];
 
 const ChartOfAccountsManager: React.FC = () => {
-  const [accounts, setAccounts] = useState<Account[]>(defaultAccounts);
+  const { accounts, addAccount, updateAccount, removeAccount, addAccountsBulk } = useAccounts();
+  // Seed default OHADA plan on first visit if no accounts exist yet
+  useEffect(() => {
+    if (!accounts || accounts.length === 0) {
+      addAccountsBulk(defaultAccounts as any);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedType, setSelectedType] = useState<string>("ALL");
   const [selectedClass, setSelectedClass] = useState<string>("ALL");
@@ -1444,8 +1452,7 @@ const ChartOfAccountsManager: React.FC = () => {
 
   const handleAddAccount = () => {
     if (newAccount.code && newAccount.name && newAccount.type) {
-      const account: Account = {
-        id: Date.now().toString(),
+      const account: Omit<Account, 'id'> = {
         code: newAccount.code,
         name: newAccount.name,
         type: newAccount.type as Account["type"],
@@ -1454,7 +1461,7 @@ const ChartOfAccountsManager: React.FC = () => {
         description: newAccount.description,
         parentId: newAccount.parentId,
       };
-      setAccounts([...accounts, account]);
+      addAccount(account as any);
       setNewAccount({
         code: "",
         name: "",
@@ -1480,13 +1487,7 @@ const ChartOfAccountsManager: React.FC = () => {
       newAccount.name &&
       newAccount.type
     ) {
-      setAccounts(
-        accounts.map((acc) =>
-          acc.id === editingAccount.id
-            ? ({ ...acc, ...newAccount } as Account)
-            : acc,
-        ),
-      );
+      updateAccount(editingAccount.id, newAccount as Partial<Account>);
       setEditingAccount(null);
       setNewAccount({
         code: "",
@@ -1501,7 +1502,7 @@ const ChartOfAccountsManager: React.FC = () => {
   };
 
   const handleDeleteAccount = (accountId: string) => {
-    setAccounts(accounts.filter((acc) => acc.id !== accountId));
+    removeAccount(accountId);
   };
 
   return (

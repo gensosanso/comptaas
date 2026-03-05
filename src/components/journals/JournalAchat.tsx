@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { useJournals } from '@/lib/journals/context';
 import { format } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import {
@@ -21,6 +22,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
+import { useSettings } from '@/lib/settings/context';
 
 interface AchatEntry {
   id: string;
@@ -34,9 +36,13 @@ interface AchatEntry {
   typeAchat: 'marchandises' | 'services' | 'immobilisations';
   statut: 'brouillon' | 'valide' | 'comptabilise';
   description: string;
+  companyId?: string | null;
 }
 
 const JournalAchat = () => {
+  const { addEntry } = useJournals();
+  const { settings } = useSettings();
+  const activeCompany = settings.companies.find(c => c.id === settings.activeCompanyId) ?? null;
   const [entries, setEntries] = useState<AchatEntry[]>([
     {
       id: '1',
@@ -49,7 +55,8 @@ const JournalAchat = () => {
       montantTTC: 1003000,
       typeAchat: 'marchandises',
       statut: 'valide',
-      description: 'Achat de marchandises diverses'
+      description: 'Achat de marchandises diverses',
+      companyId: activeCompany?.id || settings.activeCompanyId || null,
     }
   ]);
 
@@ -61,6 +68,21 @@ const JournalAchat = () => {
 
   const [showForm, setShowForm] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const [companyFilter, setCompanyFilter] = useState<string>('');
+  const companyFilterKey = 'comptasaas:company_filter:ACH';
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(companyFilterKey);
+      if (saved !== null) setCompanyFilter(saved);
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(companyFilterKey, companyFilter);
+    } catch {}
+  }, [companyFilter]);
 
   const fournisseurs = [
     'FOURNISSEUR SARL',
@@ -135,10 +157,30 @@ const JournalAchat = () => {
       montantTTC: newEntry.montantTTC || newEntry.montantHT!,
       typeAchat: newEntry.typeAchat as 'marchandises' | 'services' | 'immobilisations',
       statut: 'brouillon',
-      description: newEntry.description || ''
+      description: newEntry.description || '',
+      companyId: settings.activeCompanyId || null,
     };
 
     setEntries([...entries, entry]);
+
+    // Enregistrer l'écriture comptable standardisée dans JournalsContext
+    const ecrt = generateEcritureComptable(entry);
+    const lignes = ecrt.lignes.map((l, idx) => ({
+      id: `l-${Date.now()}-${idx}`,
+      compteCode: l.compte,
+      libelle: l.libelle,
+      debit: l.debit || 0,
+      credit: l.credit || 0,
+    }));
+    addEntry({
+      journalId: 'J-ACH',
+      date: (entry.date instanceof Date ? entry.date.toISOString().slice(0,10) : new Date().toISOString().slice(0,10)),
+      piece: entry.reference,
+      facture: entry.facture,
+      reference: entry.reference,
+      libelle: ecrt.description,
+      lignes,
+    });
     setNewEntry({ date: new Date(), typeAchat: 'marchandises', statut: 'brouillon' });
     setShowForm(false);
   };
@@ -157,16 +199,18 @@ const JournalAchat = () => {
   };
 
   const filteredEntries = entries.filter(entry =>
-    entry.fournisseur.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    entry.reference.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    entry.facture.toLowerCase().includes(searchTerm.toLowerCase())
+    (!companyFilter || entry.companyId === companyFilter) && (
+      entry.fournisseur.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      entry.reference.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      entry.facture.toLowerCase().includes(searchTerm.toLowerCase())
+    )
   );
 
   return (
     <div className="space-y-6">
       {/* En-tête et actions */}
       <div className="flex flex-col sm:flex-row gap-4 justify-between">
-        <div className="flex gap-2">
+        <div className="flex gap-2 items-end">
           <div className="relative">
             <SearchIcon className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
             <Input
@@ -176,9 +220,18 @@ const JournalAchat = () => {
               className="pl-8 w-64"
             />
           </div>
-          <Button variant="outline" size="icon">
-            <FilterIcon className="h-4 w-4" />
-          </Button>
+          <div>
+            <Label>Société</Label>
+            <Select value={companyFilter} onValueChange={setCompanyFilter}>
+              <SelectTrigger className="w-56"><SelectValue placeholder="Toutes" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="">Toutes</SelectItem>
+                {settings.companies.map(c => (
+                  <SelectItem key={c.id} value={c.id}>{c.raisonSociale}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         </div>
         <Button onClick={() => setShowForm(!showForm)} className="gap-2">
           <PlusIcon className="h-4 w-4" />
@@ -195,6 +248,10 @@ const JournalAchat = () => {
           <CardContent>
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div className="space-y-2">
+                  <Label>Société</Label>
+                  <Input value={activeCompany?.raisonSociale || '—'} readOnly className="bg-muted" />
+                </div>
                 <div className="space-y-2">
                   <Label htmlFor="date">Date</Label>
                   <Popover>
@@ -326,6 +383,7 @@ const JournalAchat = () => {
                 <TableHead className="text-right">TVA</TableHead>
                 <TableHead className="text-right">Montant TTC</TableHead>
                 <TableHead>Statut</TableHead>
+                <TableHead>Société</TableHead>
                 <TableHead>Actions</TableHead>
               </TableRow>
             </TableHeader>
@@ -353,6 +411,7 @@ const JournalAchat = () => {
                     {entry.montantTTC.toLocaleString('fr-FR')} XAF
                   </TableCell>
                   <TableCell>{getStatutBadge(entry.statut)}</TableCell>
+                  <TableCell>{settings.companies.find(c => c.id === entry.companyId)?.raisonSociale || '—'}</TableCell>
                   <TableCell>
                     <div className="flex gap-1">
                       <Button size="sm" variant="outline">

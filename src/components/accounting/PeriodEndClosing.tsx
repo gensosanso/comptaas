@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -40,7 +40,11 @@ import {
   Clock,
   Download,
 } from "lucide-react";
-import { format } from "date-fns";
+import { format, parseISO, isWithinInterval, startOfYear, endOfYear } from "date-fns";
+import { useAudit } from '@/lib/audit/context';
+import { useJournals } from '@/lib/journals/context';
+import { FinancialSnapshotSummary } from '@/lib/audit/types';
+import { useAccounts } from '@/lib/accounts/context'; // Assuming useAccounts provides chart of accounts
 
 interface PeriodStatus {
   period: string;
@@ -50,6 +54,7 @@ interface PeriodStatus {
   closedBy?: string;
   closedAt?: Date;
   lockReason?: string;
+  snapshotId?: string; // Link to the financial snapshot
 }
 
 interface ClosingStep {
@@ -76,15 +81,19 @@ const PeriodEndClosing = ({
   onLockPeriod,
   onUnlockPeriod,
 }: PeriodEndClosingProps) => {
+  const { logAction, createFinancialSnapshot } = useAudit();
+  const { entries } = useJournals();
+  const { accounts } = useAccounts(); // For more advanced summary later
+
   const [selectedPeriod, setSelectedPeriod] = useState<string>("");
+  const [closingSteps, setClosingSteps] = useState<ClosingStep[]>([]);
   const [closingDialogOpen, setClosingDialogOpen] = useState(false);
+  const [isClosing, setIsClosing] = useState(false);
+  const [lockReason, setLockReason] = useState("");
   const [lockDialogOpen, setLockDialogOpen] = useState(false);
   const [unlockDialogOpen, setUnlockDialogOpen] = useState(false);
-  const [lockReason, setLockReason] = useState("");
-  const [closingSteps, setClosingSteps] = useState<ClosingStep[]>([]);
-  const [isClosing, setIsClosing] = useState(false);
 
-  // Mock data for demonstration
+  // Mock data for demonstration, now with an added snapshotId field
   const mockPeriods: PeriodStatus[] =
     periods.length > 0
       ? periods
@@ -102,6 +111,7 @@ const PeriodEndClosing = ({
             status: "closed",
             closedBy: "Pierre Administrateur",
             closedAt: new Date(2023, 0, 15),
+            snapshotId: 'snap-2022-cloture', // Example snapshot ID
           },
           {
             period: "2021",
@@ -111,6 +121,7 @@ const PeriodEndClosing = ({
             closedBy: "Pierre Administrateur",
             closedAt: new Date(2022, 0, 20),
             lockReason: "Période verrouillée après audit externe",
+            snapshotId: 'snap-2021-cloture', // Example snapshot ID
           },
         ];
 
@@ -165,8 +176,8 @@ const PeriodEndClosing = ({
     },
     {
       id: "backup",
-      name: "Sauvegarde des données",
-      description: "Créer une sauvegarde complète de la période",
+      name: "Création du snapshot financier", // Renamed step
+      description: "Créer un snapshot financier de l'état actuel de la période", // Updated description
       status: "pending",
       required: true,
       estimatedTime: "3 min",
@@ -184,6 +195,63 @@ const PeriodEndClosing = ({
     const requiredSteps = closingSteps
       .filter((step) => step.required)
       .map((step) => step.id);
+
+    // --- SNAPSHOT CREATION LOGIC ---
+    const periodStartDate = startOfYear(parseISO(selectedPeriod)); // Assuming selectedPeriod is 'YYYY'
+    const periodEndDate = endOfYear(parseISO(selectedPeriod));
+
+    let totalDebits = 0;
+    let totalCredits = 0;
+    // Simplified Net Profit/Loss for demonstration (sum of all credit lines - sum of all debit lines for 'products' - 'charges')
+    let netProfitLoss = 0;
+
+    const relevantEntries = entries.filter(entry => {
+      const entryDate = parseISO(entry.date);
+      return isWithinInterval(entryDate, { start: periodStartDate, end: periodEndDate });
+    });
+
+    relevantEntries.forEach(entry => {
+      entry.lignes.forEach(line => {
+        totalDebits += line.debit;
+        totalCredits += line.credit;
+
+        // Simplified P&L calculation (Class 6 - Charges, Class 7 - Products)
+        const code = line.compteCode || "";
+        if (code.startsWith('6')) {
+          netProfitLoss -= line.debit;
+          netProfitLoss += line.credit;
+        } else if (code.startsWith('7')) {
+          netProfitLoss += line.credit;
+          netProfitLoss -= line.debit;
+        }
+      });
+    });
+
+    const financialSummary: FinancialSnapshotSummary = {
+      totalDebits,
+      totalCredits,
+      netProfitLoss,
+      equity: 0, // Placeholder, requires full Balance Sheet logic
+      assets: 0, // Placeholder
+      liabilities: 0, // Placeholder
+      // Add other relevant computed values as needed
+    };
+
+    const initialAuditLogId = logAction({
+      actionType: 'PERIOD_CLOSING_INITIATED',
+      entityType: 'PERIOD_CLOSING',
+      entityId: selectedPeriod,
+      description: `Processus de clôture initié pour l'exercice ${selectedPeriod}.`,
+      details: { period: selectedPeriod, initialSummary: financialSummary },
+    });
+
+    const snapshotId = createFinancialSnapshot(
+      `État financier avant clôture ${selectedPeriod}`,
+      selectedPeriod, // Period for the snapshot
+      financialSummary,
+      initialAuditLogId
+    );
+    // --- END SNAPSHOT CREATION LOGIC ---
 
     // Simulate step execution
     for (let i = 0; i < closingSteps.length; i++) {
@@ -209,7 +277,16 @@ const PeriodEndClosing = ({
       );
     }
 
-    onClosePeriod?.(selectedPeriod, requiredSteps);
+    onClosePeriod?.(selectedPeriod, requiredSteps); // This would typically update the period status in state
+    
+    logAction({
+        actionType: 'PERIOD_CLOSED',
+        entityType: 'PERIOD_CLOSING',
+        entityId: selectedPeriod,
+        description: `Exercice ${selectedPeriod} clôturé avec succès.`,
+        details: { period: selectedPeriod, snapshotId: snapshotId },
+    });
+
     setIsClosing(false);
     setClosingDialogOpen(false);
   };
@@ -221,6 +298,13 @@ const PeriodEndClosing = ({
   };
 
   const handleConfirmLock = () => {
+    logAction({
+      actionType: 'LOCK_PERIOD',
+      entityType: 'FISCAL_PERIOD',
+      entityId: selectedPeriod,
+      description: `Exercice ${selectedPeriod} verrouillé.`,
+      details: { period: selectedPeriod, reason: lockReason },
+    });
     onLockPeriod?.(selectedPeriod, lockReason);
     setLockDialogOpen(false);
   };
@@ -231,6 +315,13 @@ const PeriodEndClosing = ({
   };
 
   const handleConfirmUnlock = () => {
+    logAction({
+      actionType: 'UNLOCK_PERIOD',
+      entityType: 'FISCAL_PERIOD',
+      entityId: selectedPeriod,
+      description: `Exercice ${selectedPeriod} déverrouillé.`,
+      details: { period: selectedPeriod },
+    });
     onUnlockPeriod?.(selectedPeriod);
     setUnlockDialogOpen(false);
   };

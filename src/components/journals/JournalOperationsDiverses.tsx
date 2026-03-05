@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { format } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import {
@@ -21,6 +21,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
+import { useJournals } from '@/lib/journals/context';
+import { useSettings } from '@/lib/settings/context';
 
 interface OperationDiverseEntry {
   id: string;
@@ -34,9 +36,13 @@ interface OperationDiverseEntry {
   pieceJustificative: string;
   statut: 'brouillon' | 'valide' | 'comptabilise';
   validationErrors?: string[];
+  companyId?: string | null;
 }
 
 const JournalOperationsDiverses = () => {
+  const { addEntry } = useJournals();
+  const { settings } = useSettings();
+  const activeCompany = settings.companies.find(c => c.id === settings.activeCompanyId) ?? null;
   const [entries, setEntries] = useState<OperationDiverseEntry[]>([
     {
       id: '1',
@@ -48,7 +54,8 @@ const JournalOperationsDiverses = () => {
       compteDebit: '681100',
       compteCredit: '281100',
       pieceJustificative: 'AMORT-2024-001',
-      statut: 'valide'
+      statut: 'valide',
+      companyId: activeCompany?.id || settings.activeCompanyId || null,
     }
   ]);
 
@@ -59,6 +66,21 @@ const JournalOperationsDiverses = () => {
 
   const [showForm, setShowForm] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const [companyFilter, setCompanyFilter] = useState<string>('');
+  const companyFilterKey = 'comptasaas:company_filter:OD';
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(companyFilterKey);
+      if (saved !== null) setCompanyFilter(saved);
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(companyFilterKey, companyFilter);
+    } catch {}
+  }, [companyFilter]);
 
   const typesOperations = [
     { 
@@ -184,10 +206,28 @@ const JournalOperationsDiverses = () => {
       compteDebit: newEntry.compteDebit!,
       compteCredit: newEntry.compteCredit!,
       pieceJustificative: newEntry.pieceJustificative || '',
-      statut: 'brouillon'
+      statut: 'brouillon',
+      companyId: settings.activeCompanyId || null,
     };
 
     setEntries([...entries, entry]);
+    // Enregistrer l'écriture comptable standardisée dans JournalsContext
+    const ecrt = generateEcritureComptable(entry);
+    const lignes = ecrt.lignes.map((l, idx) => ({
+      id: `l-${Date.now()}-${idx}`,
+      compteCode: l.compte,
+      libelle: l.libelle,
+      debit: l.debit || 0,
+      credit: l.credit || 0,
+    }));
+    addEntry({
+      journalId: 'J-OD',
+      date: (entry.date instanceof Date ? entry.date.toISOString().slice(0,10) : new Date().toISOString().slice(0,10)),
+      piece: entry.pieceJustificative,
+      reference: entry.reference,
+      libelle: ecrt.description,
+      lignes,
+    });
     setNewEntry({ date: new Date(), statut: 'brouillon' });
     setShowForm(false);
   };
@@ -236,10 +276,12 @@ const JournalOperationsDiverses = () => {
   };
 
   const filteredEntries = entries.filter(entry =>
-    entry.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    entry.reference.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    entry.typeOperation.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    entry.pieceJustificative.toLowerCase().includes(searchTerm.toLowerCase())
+    (!companyFilter || entry.companyId === companyFilter) && (
+      entry.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      entry.reference.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      entry.typeOperation.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      entry.pieceJustificative.toLowerCase().includes(searchTerm.toLowerCase())
+    )
   );
 
   return (
@@ -303,7 +345,7 @@ const JournalOperationsDiverses = () => {
 
       {/* En-tête et actions */}
       <div className="flex flex-col sm:flex-row gap-4 justify-between">
-        <div className="flex gap-2">
+        <div className="flex gap-2 items-end">
           <div className="relative">
             <SearchIcon className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
             <Input
@@ -312,6 +354,18 @@ const JournalOperationsDiverses = () => {
               onChange={(e) => setSearchTerm(e.target.value)}
               className="pl-8 w-64"
             />
+          </div>
+          <div>
+            <Label>Société</Label>
+            <Select value={companyFilter} onValueChange={setCompanyFilter}>
+              <SelectTrigger className="w-56"><SelectValue placeholder="Toutes" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="">Toutes</SelectItem>
+                {settings.companies.map(c => (
+                  <SelectItem key={c.id} value={c.id}>{c.raisonSociale}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
         </div>
         <Button onClick={() => setShowForm(!showForm)} className="gap-2">
@@ -488,6 +542,7 @@ const JournalOperationsDiverses = () => {
                 <TableHead className="text-right">Montant</TableHead>
                 <TableHead>Pièce</TableHead>
                 <TableHead>Statut</TableHead>
+                <TableHead>Société</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -514,6 +569,7 @@ const JournalOperationsDiverses = () => {
                   </TableCell>
                   <TableCell className="text-sm">{entry.pieceJustificative}</TableCell>
                   <TableCell>{getStatutBadge(entry.statut)}</TableCell>
+                  <TableCell>{settings.companies.find(c => c.id === entry.companyId)?.raisonSociale || '—'}</TableCell>
                 </TableRow>
               ))}
             </TableBody>

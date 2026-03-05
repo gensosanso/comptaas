@@ -113,6 +113,16 @@ const DashboardLayout = ({
       href: "/reports",
     },
     {
+      icon: <Calculator size={20} />, // Using Calculator icon for tax-related item
+      label: "Déclaration TVA",
+      href: "/tax/vat-declaration",
+    },
+    {
+      icon: <FileText size={20} />, // Using FileText icon for DSF declaration
+      label: "Déclaration DSF",
+      href: "/tax/dsf-declaration",
+    },
+    {
       icon: <AlertTriangle size={20} />,
       label: "Alertes",
       href: "/alerts",
@@ -174,7 +184,7 @@ const DashboardLayout = ({
       </div>
 
       {/* Main content */}
-      <div className="flex-1 flex flex-col overflow-hidden">
+      <div className="flex-1 flex flex-col">
         {/* Header */}
         <header className="h-16 border-b border-border flex items-center justify-between px-6 bg-card">
           <div className="flex items-center">

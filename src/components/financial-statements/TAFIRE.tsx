@@ -1,102 +1,25 @@
-import React from "react";
+import React, { useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { FileText, Download } from "lucide-react";
 import jsPDF from "jspdf";
 import * as XLSX from "xlsx";
+import { useJournals } from '@/lib/journals/context';
+import { useAccounts } from '@/lib/accounts/context';
+import { calculateTAFIRE, CashFlowItem } from '@/lib/accounting/reportCalculations';
 
 interface TAFIREProps {
   period: string;
 }
 
-interface CashFlowItem {
-  label: string;
-  amount: number;
-  category: "operating" | "investing" | "financing";
-}
-
 const TAFIRE = ({ period = "2023" }: TAFIREProps) => {
-  // Mock data for TAFIRE (Tableau Financier des Ressources et Emplois)
-  const cashFlowItems: CashFlowItem[] = [
-    // ACTIVITÉS OPÉRATIONNELLES
-    {
-      label: "Résultat net de l'exercice",
-      amount: 250000,
-      category: "operating",
-    },
-    {
-      label: "Dotations aux amortissements",
-      amount: 300000,
-      category: "operating",
-    },
-    { label: "Dotations aux provisions", amount: 50000, category: "operating" },
-    { label: "Plus-values de cession", amount: -20000, category: "operating" },
-    { label: "Variation des stocks", amount: -100000, category: "operating" },
-    {
-      label: "Variation des créances clients",
-      amount: -50000,
-      category: "operating",
-    },
-    {
-      label: "Variation des dettes fournisseurs",
-      amount: 50000,
-      category: "operating",
-    },
-    {
-      label: "Variation des autres créances et dettes",
-      amount: 20000,
-      category: "operating",
-    },
+  const { entries } = useJournals();
+  const { accounts } = useAccounts();
 
-    // ACTIVITÉS D'INVESTISSEMENT
-    {
-      label: "Acquisitions d'immobilisations",
-      amount: -200000,
-      category: "investing",
-    },
-    {
-      label: "Cessions d'immobilisations",
-      amount: 50000,
-      category: "investing",
-    },
-    {
-      label: "Acquisitions de titres de participation",
-      amount: -50000,
-      category: "investing",
-    },
-    {
-      label: "Cessions de titres de participation",
-      amount: 0,
-      category: "investing",
-    },
-
-    // ACTIVITÉS DE FINANCEMENT
-    { label: "Augmentation de capital", amount: 0, category: "financing" },
-    { label: "Nouveaux emprunts", amount: 300000, category: "financing" },
-    {
-      label: "Remboursements d'emprunts",
-      amount: -500000,
-      category: "financing",
-    },
-    { label: "Dividendes versés", amount: -100000, category: "financing" },
-  ];
-
-  const operatingCashFlow = cashFlowItems
-    .filter((item) => item.category === "operating")
-    .reduce((sum, item) => sum + item.amount, 0);
-
-  const investingCashFlow = cashFlowItems
-    .filter((item) => item.category === "investing")
-    .reduce((sum, item) => sum + item.amount, 0);
-
-  const financingCashFlow = cashFlowItems
-    .filter((item) => item.category === "financing")
-    .reduce((sum, item) => sum + item.amount, 0);
-
-  const netCashFlow = operatingCashFlow + investingCashFlow + financingCashFlow;
-  const openingCash = 320000; // Cash at beginning of period
-  const closingCash = openingCash + netCashFlow;
-
+  const { cashFlowItems, operatingCashFlow, investingCashFlow, financingCashFlow, netCashFlow, openingCash, closingCash } = useMemo(() => {
+    return calculateTAFIRE(entries, accounts, period);
+  }, [entries, accounts, period]);
+  
   const exportToPDF = () => {
     const doc = new jsPDF();
     doc.setFontSize(16);

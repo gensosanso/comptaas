@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { format } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import {
@@ -21,6 +21,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
+import { useJournals } from '@/lib/journals/context';
+import { useSettings } from '@/lib/settings/context';
 
 interface CaisseEntry {
   id: string;
@@ -34,9 +36,13 @@ interface CaisseEntry {
   description: string;
   soldePrecedent: number;
   soldeApres: number;
+  companyId?: string | null;
 }
 
 const JournalCaisse = () => {
+  const { addEntry } = useJournals();
+  const { settings } = useSettings();
+  const activeCompany = settings.companies.find(c => c.id === settings.activeCompanyId) ?? null;
   const [entries, setEntries] = useState<CaisseEntry[]>([
     {
       id: '1',
@@ -49,7 +55,8 @@ const JournalCaisse = () => {
       piece: 'V-2024-0156',
       description: 'Encaissement vente client ACME',
       soldePrecedent: 850000,
-      soldeApres: 975000
+      soldeApres: 975000,
+      companyId: activeCompany?.id || settings.activeCompanyId || null
     }
   ]);
 
@@ -60,7 +67,22 @@ const JournalCaisse = () => {
 
   const [showForm, setShowForm] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const [companyFilter, setCompanyFilter] = useState<string>('');
   const [soldeActuel, setSoldeActuel] = useState(975000);
+  const companyFilterKey = 'comptasaas:company_filter:CAI';
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(companyFilterKey);
+      if (saved !== null) setCompanyFilter(saved);
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(companyFilterKey, companyFilter);
+    } catch {}
+  }, [companyFilter]);
 
   const motifsEntree = [
     { value: 'vente-comptant', label: 'Vente au comptant', compte: '701000' },
@@ -102,10 +124,28 @@ const JournalCaisse = () => {
       piece: newEntry.piece || '',
       description: newEntry.description || '',
       soldePrecedent: soldeActuel,
-      soldeApres: nouveauSolde
+      soldeApres: nouveauSolde,
+      companyId: settings.activeCompanyId || null
     };
 
     setEntries([...entries, entry]);
+        // Enregistrer l'écriture comptable dans JournalsContext
+    const ecrt = generateEcritureComptable(entry);
+    const lignes = ecrt.lignes.map((l, idx) => ({
+      id: `l-${Date.now()}-${idx}`,
+      compteCode: l.compte,
+      libelle: l.libelle,
+      debit: l.debit || 0,
+      credit: l.credit || 0,
+    }));
+    addEntry({
+      journalId: 'J-CAI',
+      date: (entry.date instanceof Date ? entry.date.toISOString().slice(0,10) : new Date().toISOString().slice(0,10)),
+      piece: entry.reference,
+      reference: entry.reference,
+      libelle: ecrt.description,
+      lignes,
+    });
     setSoldeActuel(nouveauSolde);
     setNewEntry({ date: new Date(), type: 'entree' });
     setShowForm(false);
@@ -168,10 +208,12 @@ const JournalCaisse = () => {
   };
 
   const filteredEntries = entries.filter(entry =>
+  (!companyFilter || entry.companyId === companyFilter) && (
     entry.motif.toLowerCase().includes(searchTerm.toLowerCase()) ||
     entry.reference.toLowerCase().includes(searchTerm.toLowerCase()) ||
     entry.description.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  )
+);
 
   return (
     <div className="space-y-6">
@@ -236,8 +278,8 @@ const JournalCaisse = () => {
       </div>
 
       {/* En-tête et actions */}
-      <div className="flex flex-col sm:flex-row gap-4 justify-between">
-        <div className="flex gap-2">
+     <div className="flex flex-col sm:flex-row gap-4 justify-between">
+        <div className="flex gap-2 items-end">
           <div className="relative">
             <SearchIcon className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
             <Input
@@ -247,12 +289,24 @@ const JournalCaisse = () => {
               className="pl-8 w-64"
             />
           </div>
+          <div>
+            <Label>Société</Label>
+            <Select value={companyFilter} onValueChange={setCompanyFilter}>
+              <SelectTrigger className="w-56"><SelectValue placeholder="Toutes" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="">Toutes</SelectItem>
+                {settings.companies.map(c => (
+                  <SelectItem key={c.id} value={c.id}>{c.raisonSociale}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         </div>
         <Button onClick={() => setShowForm(!showForm)} className="gap-2">
           <PlusIcon className="h-4 w-4" />
           Nouvelle Opération
         </Button>
-      </div>
+  </div>
 
       {/* Formulaire de saisie */}
       {showForm && (
@@ -266,6 +320,10 @@ const JournalCaisse = () => {
           <CardContent>
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div className="space-y-2">
+                        <Label>Société</Label>
+                        <Input value={activeCompany?.raisonSociale || '—'} readOnly className="bg-muted" />
+                </div>
                 <div className="space-y-2">
                   <Label htmlFor="date">Date</Label>
                   <Popover>
@@ -405,6 +463,7 @@ const JournalCaisse = () => {
                 <TableHead className="text-right">Montant</TableHead>
                 <TableHead className="text-right">Solde Avant</TableHead>
                 <TableHead className="text-right">Solde Après</TableHead>
+                <TableHead>Société</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -435,6 +494,9 @@ const JournalCaisse = () => {
                   </TableCell>
                   <TableCell className="text-right font-medium">
                     {entry.soldeApres.toLocaleString('fr-FR')} XAF
+                  </TableCell>
+                  <TableCell>{settings.companies.find(c => c.id === entry.companyId)?.raisonSociale || '—'}
+
                   </TableCell>
                 </TableRow>
               ))}

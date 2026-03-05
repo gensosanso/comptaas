@@ -89,7 +89,7 @@ import {
 } from "lucide-react";
 import { format, addDays } from "date-fns";
 import { useToast } from "@/components/ui/use-toast";
-import { DatePickerWithRange } from "@/components/ui/date-picker-with-range";
+import DatePickerWithRange from "@/components/ui/date-picker-with-range";
 
 interface CustomReport {
   id: string;
@@ -168,7 +168,7 @@ interface AggregationConfig {
 }
 
 interface VisualizationConfig {
-  type: "table" | "bar" | "line" | "pie" | "area" | "scatter" | "gauge" | "kpi";
+  type: "table" | "bar" | "line" | "pie" | "area" | "scatter" | "gauge" | "kpi" | "dashboard" | "chart" | "document";
   title: string;
   subtitle?: string;
   xAxis?: string;

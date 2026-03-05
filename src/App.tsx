@@ -14,6 +14,8 @@ import DataBackupRestore from "./components/data-management/DataBackupRestore";
 import DataImportExport from "./components/data-management/DataImportExport";
 import CustomReportsManager from "./components/reports/CustomReportsManager";
 import ReportsManager from "./components/reports/ReportsManager";
+import MobileReports from "./components/reports/MobileReports";
+import TiersManager from "./components/tiers/TiersManager";
 import AgingReport from "./components/reports/AgingReport";
 import PartyAgingReport from "./components/reports/PartyAgingReport";
 import TrialBalance from "./components/reports/TrialBalance";
@@ -24,7 +26,11 @@ import MultiUserSync from "./components/collaboration/MultiUserSync";
 import DashboardLayout from "./components/layout/DashboardLayout";
 import SettingsPage from "./components/settings/SettingsPage";
 import JournalsManager from "./components/journals/JournalsManager";
-import InvoiceForm from "./components/invoicing/InvoiceForm";
+import Interrogation from "./components/journals/Interrogation";
+import Lettrage from "./components/journals/Lettrage";
+import InvoicePage from "./components/invoicing/InvoicePage";
+import VatDeclaration from "./components/tax/VatDeclaration";
+import DsfDeclaration from "./components/tax/DsfDeclaration";
 
 function App() {
   return (
@@ -49,10 +55,34 @@ function App() {
             }
           />
           <Route
+            path="/interrogation"
+            element={
+              <DashboardLayout>
+                <Interrogation />
+              </DashboardLayout>
+            }
+          />
+          <Route
+            path="/lettrage"
+            element={
+              <DashboardLayout>
+                <Lettrage />
+              </DashboardLayout>
+            }
+          />
+          <Route
             path="/chart-of-accounts"
             element={
               <DashboardLayout>
                 <ChartOfAccountsManager />
+              </DashboardLayout>
+            }
+          />
+          <Route
+            path="/tiers"
+            element={
+              <DashboardLayout>
+                <TiersManager />
               </DashboardLayout>
             }
           />
@@ -145,6 +175,14 @@ function App() {
             }
           />
           <Route
+            path="/reports/mobile"
+            element={
+              <DashboardLayout>
+                <MobileReports />
+              </DashboardLayout>
+            }
+          />
+          <Route
             path="/reports/aging"
             element={
               <DashboardLayout>
@@ -196,7 +234,23 @@ function App() {
             path="/invoicing"
             element={
               <DashboardLayout>
-                <InvoiceForm />
+                <InvoicePage />
+              </DashboardLayout>
+            }
+          />
+          <Route
+            path="/tax/vat-declaration"
+            element={
+              <DashboardLayout>
+                <VatDeclaration />
+              </DashboardLayout>
+            }
+          />
+          <Route
+            path="/tax/dsf-declaration"
+            element={
+              <DashboardLayout>
+                <DsfDeclaration />
               </DashboardLayout>
             }
           />
